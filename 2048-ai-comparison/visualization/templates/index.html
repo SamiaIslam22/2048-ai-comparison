@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2048 AI Comparison</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        h1 {
+            color: white;
+            margin: 20px 0;
+            font-size: 3em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .controls {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .controls select {
+            padding: 12px;
+            margin: 5px;
+            font-size: 16px;
+            border: 2px solid #667eea;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        .controls button {
+            padding: 12px 24px;
+            margin: 5px;
+            font-size: 16px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .start-btn {
+            background: #4CAF50;
+            color: white;
+        }
+
+        .start-btn:hover {
+            background: #45a049;
+        }
+
+        .stop-btn {
+            background: #f44336;
+            color: white;
+        }
+
+        .stop-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .stats {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            min-width: 500px;
+            text-align: center;
+        }
+
+        .stats h2 {
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        .stat-item {
+            display: inline-block;
+            margin: 0 20px;
+            font-size: 18px;
+        }
+
+        .stat-label {
+            font-weight: bold;
+            color: #666;
+        }
+
+        .stat-value {
+            color: #667eea;
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        .game-container {
+            background: #bbada0;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.2);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(4, 120px);
+            grid-gap: 15px;
+            background: #bbada0;
+            padding: 15px;
+            border-radius: 10px;
+        }
+
+        .cell {
+            width: 120px;
+            height: 120px;
+            background: #cdc1b4;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 40px;
+            font-weight: bold;
+            color: #776e65;
+            transition: all 0.2s;
+        }
+
+        .cell.tile-2 { background: #eee4da; color: #776e65; }
+        .cell.tile-4 { background: #ede0c8; color: #776e65; }
+        .cell.tile-8 { background: #f2b179; color: #f9f6f2; }
+        .cell.tile-16 { background: #f59563; color: #f9f6f2; }
+        .cell.tile-32 { background: #f67c5f; color: #f9f6f2; }
+        .cell.tile-64 { background: #f65e3b; color: #f9f6f2; }
+        .cell.tile-128 { background: #edcf72; color: #f9f6f2; font-size: 35px; }
+        .cell.tile-256 { background: #edcc61; color: #f9f6f2; font-size: 35px; }
+        .cell.tile-512 { background: #edc850; color: #f9f6f2; font-size: 35px; }
+        .cell.tile-1024 { background: #edc53f; color: #f9f6f2; font-size: 30px; }
+        .cell.tile-2048 { background: #edc22e; color: #f9f6f2; font-size: 30px; }
+        .cell.tile-4096 { background: #3c3a32; color: #f9f6f2; font-size: 30px; }
+        .cell.tile-8192 { background: #ff6b6b; color: #f9f6f2; font-size: 30px; }
+
+        .game-over {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(238, 228, 218, 0.95);
+            padding: 40px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+            display: none;
+        }
+
+        .game-over.show {
+            display: block;
+        }
+
+        .game-over h2 {
+            font-size: 48px;
+            color: #776e65;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>🎮 2048 AI Comparison</h1>
+    
+    <div class="controls">
+        <select id="agentSelect">
+            <option value="greedy">Greedy Agent</option>
+            <option value="random">Random Agent</option>
+            <option value="expectimax">Expectimax Agent ⭐</option>
+        </select>
+        <button class="start-btn" onclick="startGame()">Start Game</button>
+        <button class="stop-btn" onclick="stopGame()" id="stopBtn" disabled>Stop Game</button>
+    </div>
+
+    <div class="stats">
+        <h2 id="agentName">Select an agent to start</h2>
+        <div class="stat-item">
+            <span class="stat-label">Score:</span>
+            <span class="stat-value" id="score">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Max Tile:</span>
+            <span class="stat-value" id="maxTile">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Moves:</span>
+            <span class="stat-value" id="moves">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Last Move:</span>
+            <span class="stat-value" id="lastMove">-</span>
+        </div>
+    </div>
+
+    <div class="game-container">
+        <div class="grid" id="grid">
+            <!-- Grid cells will be generated by JavaScript -->
+        </div>
+    </div>
+
+    <div class="game-over" id="gameOver">
+        <h2>Game Over!</h2>
+        <p id="finalStats"></p>
+    </div>
+
+    <script>
+        const socket = io();
+        
+        // Initialize grid
+        function initGrid() {
+            const grid = document.getElementById('grid');
+            grid.innerHTML = '';
+            for (let i = 0; i < 16; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.id = `cell-${i}`;
+                grid.appendChild(cell);
+            }
+        }
+
+        function updateBoard(data) {
+            const grid = data.grid;
+            let cellIndex = 0;
+            
+            for (let row = 0; row < 4; row++) {
+                for (let col = 0; col < 4; col++) {
+                    const cell = document.getElementById(`cell-${cellIndex}`);
+                    const value = grid[row][col];
+                    
+                    cell.className = 'cell';
+                    if (value > 0) {
+                        cell.className += ` tile-${value}`;
+                        cell.textContent = value;
+                    } else {
+                        cell.textContent = '';
+                    }
+                    
+                    cellIndex++;
+                }
+            }
+            
+            document.getElementById('score').textContent = data.score;
+            document.getElementById('maxTile').textContent = data.max_tile;
+            document.getElementById('moves').textContent = data.moves || 0;
+            document.getElementById('lastMove').textContent = data.last_move || '-';
+            document.getElementById('agentName').textContent = data.agent || 'AI Agent';
+            
+            if (data.game_over) {
+                const gameOver = document.getElementById('gameOver');
+                document.getElementById('finalStats').innerHTML = 
+                    `Final Score: ${data.score}<br>Max Tile: ${data.max_tile}<br>Total Moves: ${data.moves}`;
+                gameOver.classList.add('show');
+                document.getElementById('stopBtn').disabled = true;
+                
+                setTimeout(() => {
+                    gameOver.classList.remove('show');
+                }, 5000);
+            }
+        }
+
+        function startGame() {
+            const agent = document.getElementById('agentSelect').value;
+            document.getElementById('gameOver').classList.remove('show');
+            document.getElementById('stopBtn').disabled = false;
+            socket.emit('start_game', { agent: agent });
+        }
+
+        function stopGame() {
+            socket.emit('stop_game');
+            document.getElementById('stopBtn').disabled = true;
+        }
+
+        socket.on('game_update', function(data) {
+            updateBoard(data);
+        });
+
+        // Initialize on load
+        initGrid();
+    </script>
+</body>
+</html>
